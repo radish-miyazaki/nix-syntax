@@ -14,7 +14,8 @@ val expr : Format.formatter -> Ast.expr -> unit
 (** [expr ppf e] prints [e], breaking lines to fit the margin of [ppf].
 
     Raises [Invalid_argument] if the tree has no Nix syntax, such as a variable
-    whose name is not an identifier, or a float that is not finite. *)
+    whose name is not an identifier, a float that is not finite, or an
+    {!Ast.Error} node. *)
 
 val to_string : Ast.expr -> string
 (** As {!val-expr}, into a string. *)

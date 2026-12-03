@@ -46,3 +46,42 @@ val parse_file :
 (** [parse_file path] parses the file at [path], recording [path] in locations.
 
     Raises [Sys_error] if the file cannot be read. *)
+
+(** Parsers that recover from syntax errors.
+
+    Editors and linters work on files that are being edited. These parsers do
+    not stop at the first syntax error: they report all of them and still return
+    a tree for the whole input. *)
+module Recover : sig
+  type parsed = {
+    expr : Ast.expr;
+    comments : Ast.comment list;
+    errors : Syntax_error.t list;
+        (** The syntax errors, ordered by location. When there are none, [expr]
+            and [comments] are those that {!Nix_syntax.parse_string} returns. *)
+  }
+
+  val parse_string :
+    ?filename:string -> ?features:Feature.t list -> string -> parsed
+  (** [parse_string source] parses [source] as {!Nix_syntax.parse_string}, but
+      goes on after a syntax error.
+
+      Where an expression is missing or cannot be read, the tree has an
+      {!Ast.Error} node: the [a] of [{ a = 1 + ; b = 2; }] is
+      [Binary (Add, Int 1, Error)]. The parser inserts other missing tokens,
+      such as a closing parenthesis, and skips tokens that fit nowhere, which
+      can leave out a part of the source. An unterminated string or comment ends
+      at the end of the input.
+
+      So as not to report one mistake several times, an error is reported only
+      after the parser has read a few tokens since the previous one. *)
+
+  val parse_channel :
+    ?filename:string -> ?features:Feature.t list -> in_channel -> parsed
+  (** As {!parse_string}, with the input of {!Nix_syntax.parse_channel}. *)
+
+  val parse_file : ?features:Feature.t list -> string -> parsed
+  (** As {!parse_string}, with the input of {!Nix_syntax.parse_file}.
+
+      Raises [Sys_error] if the file cannot be read. *)
+end

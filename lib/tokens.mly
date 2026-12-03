@@ -32,4 +32,9 @@
 
 %token EOF
 
+/* Stands for an expression that could not be read. The lexer emits it only
+   when it recovers from an error, and the parser inserts it to recover from
+   one, so the grammar for valid input is unchanged. */
+%token ERROR
+
 %%

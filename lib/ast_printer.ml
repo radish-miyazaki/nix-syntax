@@ -34,6 +34,7 @@ let rec expr ppf e =
   | Path parts -> fprintf ppf "@[<hv 2>(Path%a)@]" (list string_part) parts
   | Search_path p -> fprintf ppf "(Search_path %S)" p
   | Uri u -> fprintf ppf "(Uri %S)" u
+  | Error -> Format.pp_print_string ppf "Error"
   | Paren e -> fprintf ppf "@[<hv 2>(Paren@ %a)@]" expr e
   | List es -> fprintf ppf "@[<hv 2>(List%a)@]" (list expr) es
   | Attrs { recursive; bindings } ->

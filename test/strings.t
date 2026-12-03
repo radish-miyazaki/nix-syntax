@@ -9,7 +9,7 @@ Double-quoted strings.
   $ nix-syntax parse -e '"a${"b${c}"}"'
   (String "a" (Interpolation (String "b" (Interpolation (Var c)))))
   $ nix-syntax parse -e '"abc'
-  <string>:1:5: unterminated string
+  <string>:1:1: unterminated string
   [1]
 
 Indented strings keep their indentation in the syntax tree.

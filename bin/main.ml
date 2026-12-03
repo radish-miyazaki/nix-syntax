@@ -45,18 +45,39 @@ let with_tree features (filename, source) f =
       Format.eprintf "%a@." Nix_syntax.Syntax_error.pp e;
       1
 
-let parse features show_comments input =
-  with_tree features input (fun { expr; comments } ->
-      Format.printf "%a@." Nix_syntax.Ast_printer.expr expr;
-      if show_comments then
-        List.iter (Format.printf "%a@." Nix_syntax.Ast_printer.comment) comments)
+let print_tree show_comments expr comments =
+  Format.printf "%a@." Nix_syntax.Ast_printer.expr expr;
+  if show_comments then
+    List.iter (Format.printf "%a@." Nix_syntax.Ast_printer.comment) comments
+
+let parse features show_comments recover ((filename, source) as input) =
+  if recover then begin
+    let { Nix_syntax.Recover.expr; comments; errors } =
+      Nix_syntax.Recover.parse_string ~filename ~features source
+    in
+    print_tree show_comments expr comments;
+    List.iter (Format.eprintf "%a@." Nix_syntax.Syntax_error.pp) errors;
+    if errors = [] then 0 else 1
+  end
+  else
+    with_tree features input (fun { expr; comments } ->
+        print_tree show_comments expr comments)
 
 let parse_cmd =
   let comments =
     Arg.(value & flag & info [ "comments" ] ~doc:"Also print the comments.")
   in
+  let recover =
+    let doc =
+      "Go on after a syntax error: print a tree with $(b,Error) where an \
+       expression could not be read, and report every error. The status is \
+       still 1 if there was any."
+    in
+    Arg.(value & flag & info [ "recover" ] ~doc)
+  in
   let doc = "print the syntax tree of a Nix expression" in
-  Cmd.v (Cmd.info "parse" ~doc) Term.(const parse $ features $ comments $ input)
+  Cmd.v (Cmd.info "parse" ~doc)
+    Term.(const parse $ features $ comments $ recover $ input)
 
 let print features input =
   with_tree features input (fun { expr; _ } ->

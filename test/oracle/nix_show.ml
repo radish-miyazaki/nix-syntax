@@ -105,6 +105,7 @@ let rec expr ctx (e : Ast.expr) =
       | rest -> Concat (head :: List.map (string_part ctx) rest))
   | Search_path p -> builtin "__findFile" [ Verbatim "__nixPath"; String p ]
   | Uri u -> String u
+  | Error -> invalid_arg "Nix_show: syntax error"
   | Paren e -> expr ctx e
   | List es -> List (List.map (expr ctx) es)
   | Attrs { recursive; bindings } -> Attrs (attrs ctx recursive bindings)

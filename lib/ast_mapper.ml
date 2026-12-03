@@ -14,7 +14,7 @@ let expr m e =
   let sub = m.expr m in
   let desc =
     match e.desc with
-    | (Var _ | Int _ | Float _ | Search_path _ | Uri _) as d -> d
+    | (Var _ | Int _ | Float _ | Search_path _ | Uri _ | Error) as d -> d
     | String parts -> String (List.map (m.string_part m) parts)
     | Indented_string parts ->
         Indented_string (List.map (m.string_part m) parts)

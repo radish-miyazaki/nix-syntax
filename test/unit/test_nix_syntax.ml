@@ -170,10 +170,76 @@ let parse_file () =
       incr failures;
       print_endline "FAIL parse_file: accepted an incomplete expression"
 
+let show_expr e = Format.asprintf "%a" Ast_printer.expr e
+
+let show_errors errors =
+  String.concat "; " (List.map (Format.asprintf "%a" Syntax_error.pp) errors)
+
+let recover () =
+  (* Without errors, the tree is that of parse_string, locations included. *)
+  let source = "{ a = 1; /* b */ c = \"${d}\"; }" in
+  let r = Recover.parse_string source in
+  check "recover: no errors" ~expected:[] r.errors show_errors;
+  (match parse_string source with
+  | Ok { expr; comments } ->
+      check "recover: same tree" ~expected:true
+        (expr = r.expr && comments = r.comments)
+        string_of_bool
+  | Error _ -> assert false);
+  (* The errors of the lexer and of the parser come in source order. *)
+  let r =
+    Recover.parse_string "{ a = 1 +; b = ` 99999999999999999999; c = (d; }"
+  in
+  check "recover: tree"
+    ~expected:
+      "(Attrs\n\
+      \  (Assign (a) (Add (Int 1) Error))\n\
+      \  (Assign (b) Error)\n\
+      \  (Assign (c) (Paren (Var d))))"
+    (show_expr r.expr) id;
+  check "recover: errors"
+    ~expected:
+      "<string>:1:10: unexpected ';'; <string>:1:16: unexpected character \
+       \"`\"; <string>:1:18: invalid integer 99999999999999999999; \
+       <string>:1:46: unexpected ';'"
+    (show_errors r.errors) id;
+  (* The node of a missing expression has no width and stands where the
+     unexpected token starts. *)
+  (match (Recover.parse_string "(1 + )").expr.desc with
+  | Paren { desc = Binary (Add, _, { desc = Error; loc }); _ } ->
+      check "recover: error location" ~expected:(5, 5)
+        (loc.start.pos_cnum, loc.stop.pos_cnum) (fun (a, b) ->
+          Printf.sprintf "%d-%d" a b)
+  | _ ->
+      incr failures;
+      print_endline "FAIL recover: no error node");
+  (* An error node has no Nix syntax. *)
+  match Printer.to_string (mk Error) with
+  | _ ->
+      incr failures;
+      print_endline "FAIL recover: printed an error node"
+  | exception Invalid_argument _ -> ()
+
+let recover_file () =
+  let path = Filename.temp_file "nix-syntax" ".nix" in
+  Out_channel.with_open_bin path (fun oc -> output_string oc "1 +");
+  let r = Recover.parse_file path in
+  Sys.remove path;
+  check "recover_file: tree" ~expected:"(Add (Int 1) Error)" (show_expr r.expr)
+    id;
+  match r.errors with
+  | [ { loc; _ } ] ->
+      check "recover_file: file name" ~expected:path loc.start.pos_fname id
+  | errors ->
+      incr failures;
+      Printf.printf "FAIL recover_file: errors %s\n" (show_errors errors)
+
 let () =
   printer ();
   line_index ();
   locate ();
   iterator ();
   parse_file ();
+  recover ();
+  recover_file ();
   if !failures > 0 then exit 1

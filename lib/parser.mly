@@ -146,6 +146,7 @@ expr_simple:
     { mk $loc (Path (Text head :: tail)) }
   | p = SEARCH_PATH { mk $loc (Search_path p) }
   | u = URI { mk $loc (Uri u) }
+  | ERROR { mk $loc Error }
   | LPAREN e = expr RPAREN { mk $loc (Paren e) }
   | LET LBRACE bindings = binding* RBRACE { mk $loc (Legacy_let bindings) }
   | REC LBRACE bindings = binding* RBRACE

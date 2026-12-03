@@ -16,7 +16,7 @@ nix-syntax reads Nix expressions into a syntax tree that follows the concrete sy
 
 nix-syntax is in early development, and its API may still change.
 
-On every `.nix` file in nixpkgs, nix-syntax produces the same expressions as `nix-instantiate --parse`. `test/oracle/compare.sh DIR` runs this comparison on the files under `DIR`, and `test/oracle/cases.sh` runs it on expressions that Nix rejects after parsing. `test/roundtrip` checks on the same files that printing a tree gives it back, and that the tokens give back the source.
+On every `.nix` file in nixpkgs, nix-syntax produces the same expressions as `nix-instantiate --parse`. `test/oracle/compare.sh DIR` runs this comparison on the files under `DIR`, and `test/oracle/cases.sh` runs it on expressions that Nix rejects after parsing. `test/roundtrip` checks on the same files that printing a tree gives it back, that the tokens give back the source, and that the parser that recovers from errors finds none and returns the same tree.
 
 ## Installation
 
@@ -44,6 +44,13 @@ match Nix_syntax.parse_file "default.nix" with
 | Error e -> Format.eprintf "%a@." Nix_syntax.Syntax_error.pp e
 ```
 
+`Nix_syntax.Recover` has the same parsers for files that are being edited. They go on after a syntax error and return a tree for the whole input, with `Error` nodes where an expression could not be read, and all the errors.
+
+```ocaml
+let { Nix_syntax.Recover.expr; comments; errors } =
+  Nix_syntax.Recover.parse_file "default.nix"
+```
+
 Besides the parser, the library has the following modules.
 
 | Module | Purpose |
@@ -63,6 +70,9 @@ The `nix-syntax` command gives access to most of them.
 ```console
 $ nix-syntax parse -e '{ a ? 1 }: a + 1'
 (Lambda (Param_pattern (a (Int 1))) (Add (Var a) (Int 1)))
+$ nix-syntax parse --recover -e '{ a = 1 +; b = 2; }'
+(Attrs (Assign (a) (Add (Int 1) Error)) (Assign (b) (Int 2)))
+<string>:1:10: unexpected ';'
 $ nix-syntax print -e '{a=1;}'
 { a = 1; }
 $ nix-syntax tokens default.nix
