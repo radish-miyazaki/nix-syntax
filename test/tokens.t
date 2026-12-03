@@ -41,5 +41,5 @@ Syntax errors do not stop the tokens, but errors of the lexer do.
   <string>:1:3: Whitespace " "
   <string>:1:4: Keyword "in"
   $ nix-syntax tokens -e '"a'
-  <string>:1:3: unterminated string
+  <string>:1:1: unterminated string
   [1]

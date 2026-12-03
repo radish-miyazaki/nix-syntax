@@ -201,7 +201,7 @@ let rec expr report env (e : Ast.expr) =
   match e.desc with
   | Var "__curPos" -> (* Nix reads it as the current position. *) ()
   | Var x -> lookup report env x e.loc
-  | Int _ | Float _ | Uri _ -> ()
+  | Int _ | Float _ | Uri _ | Error -> ()
   | Search_path _ ->
       lookup report env "__findFile" e.loc;
       lookup report env "__nixPath" e.loc

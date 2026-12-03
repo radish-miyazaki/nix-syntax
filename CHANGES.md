@@ -1,3 +1,8 @@
+## unreleased
+
+- Add `Recover`, whose parsers go on after a syntax error. They return a tree for the whole input, with the new `Ast.Error` node where an expression could not be read, and all the errors. The `parse` command takes `--recover` to use them.
+- Report an unterminated string at its opening quote instead of at the end of the input.
+
 ## 0.2.0 (2026-11-13)
 
 - Rename the project from flocaml to nix-syntax, following the naming policy of opam-repository. The package, the library and the command are now `nix-syntax`, and the module is `Nix_syntax`.

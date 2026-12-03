@@ -47,7 +47,7 @@ let classify lexer (token : Tokens.token) =
   | LBRACE | LBRACKET | RBRACKET | LPAREN | RPAREN | COLON | SEMI | COMMA | DOT
   | AT | ASSIGN | ELLIPSIS ->
       Some Punctuation
-  | PATH_END | EOF -> None
+  | PATH_END | EOF | ERROR -> None
 
 let make source kind (start : Lexing.position) (stop : Lexing.position) =
   {

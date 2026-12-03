@@ -37,7 +37,7 @@ test/oracle/compare.sh /path/to/nixpkgs
 
 `compare.sh` takes a while on all of nixpkgs. `JOBS` sets how many processes it runs at a time.
 
-`test/roundtrip` checks on any set of files that printing a tree and reading the tokens lose nothing.
+`test/roundtrip` checks on any set of files that printing a tree and reading the tokens lose nothing, and that `Recover` reads them as the parser does.
 
 A weekly workflow runs the last two on the nixpkgs pinned in `flake.lock`.
 

@@ -226,6 +226,7 @@ and desc ~follower ppf e =
   | Path parts -> Format.pp_print_string ppf (path_literal parts)
   | Search_path p -> fprintf ppf "<%s>" p
   | Uri u -> Format.pp_print_string ppf u
+  | Error -> invalid "a syntax error has no Nix syntax"
   | Paren e -> fprintf ppf "@[<hv 1>(%a)@]" top e
   | List [] -> Format.pp_print_string ppf "[ ]"
   | List es ->

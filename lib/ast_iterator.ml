@@ -12,7 +12,7 @@ type iterator = {
 
 let expr it e =
   match e.desc with
-  | Var _ | Int _ | Float _ | Search_path _ | Uri _ -> ()
+  | Var _ | Int _ | Float _ | Search_path _ | Uri _ | Error -> ()
   | String parts | Indented_string parts | Path parts ->
       List.iter (it.string_part it) parts
   | Paren e -> it.expr it e

@@ -41,5 +41,5 @@ Errors from the lexer.
   <string>:1:3: unexpected character "`"
   [1]
   $ nix-syntax parse -e "''abc"
-  <string>:1:6: unterminated string
+  <string>:1:1: unterminated string
   [1]

@@ -58,6 +58,10 @@ and expr_desc =
   | If of expr * expr * expr
   | Unary of unary_op * expr
   | Binary of binary_op * expr * expr
+  | Error
+      (** Where {!Nix_syntax.Recover.parse_string} met a syntax error and could
+          not read an expression, as the right operand of [1 + ;]. The other
+          parsers never return it. *)
 
 and string_part =
   | Text of string  (** Literal text with escape sequences decoded. *)

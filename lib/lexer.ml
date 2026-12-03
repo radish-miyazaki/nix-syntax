@@ -2,8 +2,8 @@ open Tokens
 
 type mode =
   | Default
-  | String
-  | Indented_string
+  | String of Location.t  (** With the location of the opening quote. *)
+  | Indented_string of Location.t
   | In_path  (** After a path segment, where an interpolation may follow. *)
   | In_path_slash  (** As [In_path], but the segment ended with [/]. *)
 
@@ -12,14 +12,27 @@ type t = {
   features : Feature.t list;
   mutable modes : mode list;
   mutable comments : Ast.comment list;
+  recover : bool;
+  mutable errors : Syntax_error.t list;
+  mutable truncated : bool;
 }
 
 exception Error of Syntax_error.t
 
-let create ?(features = []) buf =
-  { buf; features; modes = [ Default ]; comments = [] }
+let create ?(features = []) ?(recover = false) buf =
+  {
+    buf;
+    features;
+    modes = [ Default ];
+    comments = [];
+    recover;
+    errors = [];
+    truncated = false;
+  }
 
 let comments t = List.rev t.comments
+let errors t = List.rev t.errors
+let truncated t = t.truncated
 let push t mode = t.modes <- mode :: t.modes
 
 (* An unbalanced [}] leaves the bottom mode in place and lets the parser
@@ -36,9 +49,33 @@ let emit t token =
   let start, stop = Sedlexing.lexing_positions t.buf in
   (token, start, stop)
 
+(* Raises the error, or records it when recovering, in which case the
+   caller goes on reading. *)
+let report t kind loc =
+  let e = { Syntax_error.kind; loc } in
+  if t.recover then t.errors <- e :: t.errors else raise (Error e)
+
 let error t kind =
-  let loc = Location.of_positions (Sedlexing.lexing_positions t.buf) in
-  raise (Error { kind; loc })
+  report t kind (Location.of_positions (Sedlexing.lexing_positions t.buf))
+
+(* The opening quote of the string that the lexer is in. Without an
+   interpolation in between, an unterminated string runs to the end of the
+   input, far from the quote that caused it. *)
+let string_start t =
+  match t.modes with
+  | (String loc | Indented_string loc) :: _ -> loc
+  | _ -> assert false
+
+(* Ends an unterminated string at the end of the input with [close], a
+   closing quote of no width, so that the parser can finish the tree. The
+   errors that the parser then finds at the end are consequences of this
+   one. *)
+let unterminated_string t close =
+  report t Unterminated_string (string_start t);
+  t.truncated <- true;
+  pop t;
+  let _, stop = Sedlexing.lexing_positions t.buf in
+  (close, stop, stop)
 
 let after_path t s =
   push t (if String.ends_with ~suffix:"/" s then In_path_slash else In_path)
@@ -121,15 +158,17 @@ let add_comment t kind =
   let loc = Location.of_positions (Sedlexing.lexing_positions t.buf) in
   t.comments <- { Ast.kind; text = lexeme t; loc } :: t.comments
 
+(* When recovering, a disabled operator still counts as the operator, as
+   it is most likely what was meant. *)
 let feature t feature token =
-  if List.mem feature t.features then emit t token
-  else error t (Disabled_feature feature)
+  if not (List.mem feature t.features) then error t (Disabled_feature feature);
+  emit t token
 
 let rec token t =
   match t.modes with
   | Default :: _ | [] -> default t
-  | String :: _ -> string t
-  | Indented_string :: _ -> indented_string t
+  | String _ :: _ -> string t
+  | Indented_string _ :: _ -> indented_string t
   | ((In_path | In_path_slash) as mode) :: _ -> in_path t mode
 
 and default t =
@@ -142,7 +181,11 @@ and default t =
   | block_comment ->
       add_comment t Block;
       default t
-  | "/*" -> error t Unterminated_comment
+  | "/*" ->
+      error t Unterminated_comment;
+      (* The comment runs to the end of the input. *)
+      t.truncated <- true;
+      skip_rest t
   | "if" -> emit t IF
   | "then" -> emit t THEN
   | "else" -> emit t ELSE
@@ -170,7 +213,9 @@ and default t =
       let s = lexeme t in
       match Int64.of_string_opt s with
       | Some n -> emit t (INT n)
-      | None -> error t (Invalid_integer s))
+      | None ->
+          error t (Invalid_integer s);
+          emit t ERROR)
   | float -> emit t (FLOAT (float_of_string (lexeme t)))
   | "${" ->
       push t Default;
@@ -182,10 +227,13 @@ and default t =
       pop t;
       emit t RBRACE
   | '"' ->
-      push t String;
+      push t (String (Location.of_positions (Sedlexing.lexing_positions buf)));
       emit t DQUOTE
   | "''", Opt (Star ' ', '\n') ->
-      push t Indented_string;
+      (* Only the quotes, not the line break that the token includes. *)
+      let start, _ = Sedlexing.lexing_positions buf in
+      let stop = { start with pos_cnum = start.pos_cnum + 2 } in
+      push t (Indented_string { start; stop });
       emit t IND_STRING_OPEN
   (* Only the head of the path belongs to this token; read it again without
      the [${]. *)
@@ -223,7 +271,17 @@ and default t =
   | '!' -> emit t NOT
   | '?' -> emit t QUESTION
   | eof -> emit t EOF
-  | any -> error t (Unexpected_character (lexeme t))
+  | any ->
+      error t (Unexpected_character (lexeme t));
+      default t
+  | _ -> assert false
+
+and skip_rest t =
+  let buf = t.buf in
+  match%sedlex buf with
+  | Star any ->
+      let _, stop = Sedlexing.lexing_positions buf in
+      (EOF, stop, stop)
   | _ -> assert false
 
 and path_head t =
@@ -248,7 +306,7 @@ and string t =
       emit t DQUOTE
   | Plus string_char -> emit t (STR (unescape (lexeme t)))
   | '$' -> emit t (STR "$")
-  | '\\' | eof -> error t Unterminated_string
+  | '\\' | eof -> unterminated_string t DQUOTE
   | _ -> assert false
 
 and indented_string t =
@@ -268,7 +326,7 @@ and indented_string t =
       emit t IND_STRING_CLOSE
   | '$' -> emit t (IND_STR "$")
   | '\'' -> emit t (IND_STR "'")
-  | eof -> error t Unterminated_string
+  | eof -> unterminated_string t IND_STRING_CLOSE
   | _ -> assert false
 
 and in_path t mode =
@@ -283,14 +341,13 @@ and in_path t mode =
       pop t;
       after_path t s;
       emit t (STR s)
-  | any | eof -> (
-      match mode with
-      | In_path_slash -> error t Trailing_slash_in_path
-      | _ ->
-          let start, _ = Sedlexing.lexing_positions buf in
-          Sedlexing.rollback buf;
-          pop t;
-          (PATH_END, start, start))
+  | any | eof ->
+      (* When recovering, a trailing slash still ends the path. *)
+      if mode = In_path_slash then error t Trailing_slash_in_path;
+      let start, _ = Sedlexing.lexing_positions buf in
+      Sedlexing.rollback buf;
+      pop t;
+      (PATH_END, start, start)
   | _ -> assert false
 
 let name = function
@@ -347,6 +404,7 @@ let name = function
   | AT -> "'@'"
   | ASSIGN -> "'='"
   | EOF -> "end of input"
+  | ERROR -> "error"
 
 let describe = function
   | ID x -> Printf.sprintf "identifier '%s'" x
@@ -361,4 +419,4 @@ let in_path t =
   match t.modes with (In_path | In_path_slash) :: _ -> true | _ -> false
 
 let in_string t =
-  match t.modes with (String | Indented_string) :: _ -> true | _ -> false
+  match t.modes with (String _ | Indented_string _) :: _ -> true | _ -> false
